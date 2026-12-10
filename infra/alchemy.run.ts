@@ -67,6 +67,8 @@ export default Alchemy.Stack(
         AUTH_MODE: "public-read",
         // "true" lets anonymous viewers comment and react (rate-limited per socket and per document).
         ANONYMOUS_COMMENTS: "false",
+        // Name in the page header and title.
+        SITE_NAME: "Share.Trifold.app",
         ACCESS_AUD: access.aud,
         ACCESS_TEAM: accessTeam,
         VIEWER_CAPABILITY_SECRET: viewerSecret,

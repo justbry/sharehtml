@@ -17,6 +17,7 @@ interface HomeParams {
   totalCount: number;
   requiresLogin: boolean;
   homeCapabilityToken: string;
+  siteName: string;
 }
 
 interface DocCardProps {
@@ -94,6 +95,7 @@ export function HomeView({
   totalCount,
   requiresLogin,
   homeCapabilityToken,
+  siteName,
 }: HomeParams): string {
   const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
   const hasDocuments = totalCount > 0;
@@ -107,14 +109,15 @@ export function HomeView({
       <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title>sharehtml</title>
+        <title>{siteName}</title>
         <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
         {assets.homeCss && <link rel="stylesheet" href={assets.homeCss} />}
       </head>
       <body>
         <div class="topbar">
           <a class="topbar-home" href="/">
-            sharehtml
+            <img src="/favicon.svg" alt="" width="20" height="20" />
+            {siteName}
           </a>
           <div class="topbar-right">
             <span class="topbar-email">{email}</span>

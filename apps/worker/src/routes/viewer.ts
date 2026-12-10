@@ -9,6 +9,7 @@ import { emailsMatch, normalizeEmail } from "../utils/email.js";
 import { requireViewerBrowserCapability } from "../utils/request-security.js";
 import { isAnonymous, type AuthUser } from "../utils/auth.js";
 import { nanoid } from "../utils/ids.js";
+import { getSiteName } from "../utils/site.js";
 import { getRenderedObject } from "../utils/document-storage.js";
 
 const CAPABILITY_TTL_SECONDS = 600;
@@ -55,6 +56,7 @@ viewer.get("/d/:id", async (c) => {
       collaboration: canCollaborate(c.env, c.get("authUser")),
       assets,
       viewerCapabilityToken,
+      siteName: getSiteName(c.env),
     }),
   );
 });

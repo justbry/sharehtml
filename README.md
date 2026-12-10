@@ -168,6 +168,7 @@ Production auth vars live in `wrangler.jsonc` under `env.production.vars`, set b
 | `ACCESS_AUD` | When `AUTH_MODE` is `access` or `public-read` | Cloudflare Access Application Audience tag |
 | `ACCESS_TEAM` | When `AUTH_MODE` is `access` or `public-read` | Cloudflare Access team name |
 | `PUBLISHER_EMAIL` | No | `public-read` only: owner identity for documents published with a service token. Shown to viewers. Defaults to `publisher@service-token.invalid` |
+| `SITE_NAME` | No | Name shown in the page header and title. Defaults to `sharehtml` |
 | `ANONYMOUS_COMMENTS` | No | `public-read` only: `"true"` lets anonymous viewers comment and react |
 
 Production secrets:

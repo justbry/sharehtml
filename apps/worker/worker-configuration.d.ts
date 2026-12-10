@@ -25,6 +25,7 @@ declare namespace Cloudflare {
 		VIEWER_CAPABILITY_SECRET?: string;
 		PUBLISHER_EMAIL?: string;
 		ANONYMOUS_COMMENTS?: string;
+		SITE_NAME?: string;
 		DOCUMENT_DO: DurableObjectNamespace<import("./src/index").DocumentDO>;
 		REGISTRY_DO: DurableObjectNamespace<import("./src/index").RegistryDO>;
 	}

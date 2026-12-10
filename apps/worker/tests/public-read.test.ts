@@ -210,9 +210,22 @@ describe("public-read: anonymous viewing", () => {
     const response = await call(new Request(`${ORIGIN}/`));
     expect(response.status).toBe(200);
     const html = await response.text();
-    expect(html).toContain("shared by link");
+    expect(html).toContain("Pages shared by link");
     expect(html).not.toContain("public.html");
     expect(html).not.toContain(PUBLISHER_EMAIL);
+    expect(html).not.toContain(`href="/d/`);
+  });
+
+  it("uses SITE_NAME in the landing page and viewer header, escaped", async () => {
+    const id = await publishAsServiceToken();
+    const testEnv = publicReadEnv({ SITE_NAME: "Share.Trifold.app <b>" });
+
+    const home = await (await call(new Request(`${ORIGIN}/`), testEnv)).text();
+    expect(home).toContain("<title>Share.Trifold.app &lt;b&gt; · Pages shared by link</title>");
+    expect(home).not.toContain("Share.Trifold.app <b>");
+
+    const shell = await (await call(new Request(`${ORIGIN}/d/${id}`), testEnv)).text();
+    expect(shell).toContain("Share.Trifold.app &lt;b&gt;");
   });
 
   it("rejects a forged Access JWT on viewer routes by treating the request as anonymous", async () => {

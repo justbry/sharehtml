@@ -5,10 +5,12 @@ import { authMiddleware, isAnonymous, requireAuthenticated } from "./utils/auth.
 import { api } from "./routes/api.js";
 import { viewer } from "./routes/viewer.js";
 import { HomeView } from "./frontend/home.js";
+import { anonymousHome } from "./frontend/landing.js";
 import { createCapabilityToken } from "./utils/capability.js";
 import { getAssetUrls } from "./utils/assets.js";
 import { normalizeEmail } from "./utils/email.js";
 import { getRegistry } from "./utils/registry.js";
+import { getSiteName } from "./utils/site.js";
 
 export { DocumentDO } from "./durable-objects/document.js";
 export { RegistryDO } from "./durable-objects/registry.js";
@@ -40,25 +42,9 @@ app.use("/api/*", requireAuthenticated);
 app.route("/api", api);
 app.route("/", viewer);
 
-// Public-read landing page. It must not list documents: those are reachable only by link.
-const ANONYMOUS_HOME = `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>sharehtml</title>
-<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-<style>body{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:20vh auto;padding:0 1rem;color:#222}</style>
-</head>
-<body>
-<h1>sharehtml</h1>
-<p>Documents here are shared by link. Open the link you were sent to read one.</p>
-</body>
-</html>`;
-
 app.get("/", async (c) => {
   if (isAnonymous(c.get("authUser"))) {
-    return c.html(ANONYMOUS_HOME);
+    return c.html(anonymousHome(getSiteName(c.env)));
   }
 
   const email = normalizeEmail(c.get("authUser").email);
@@ -95,6 +81,7 @@ app.get("/", async (c) => {
       totalCount: documentsPage.totalCount,
       requiresLogin: c.env.AUTH_MODE === "access",
       homeCapabilityToken,
+      siteName: getSiteName(c.env),
     }),
   );
 });

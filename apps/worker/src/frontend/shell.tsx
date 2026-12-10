@@ -15,6 +15,7 @@ interface ShellParams {
   collaboration: boolean;
   assets: AssetUrls;
   viewerCapabilityToken: string;
+  siteName: string;
 }
 
 function getShareDescription(authMode: AuthMode, shareMode: ShareMode): string {
@@ -46,6 +47,7 @@ export function ShellView(
     collaboration,
     assets,
     viewerCapabilityToken,
+    siteName,
   }: ShellParams,
 ) {
   const jsx = (
@@ -53,7 +55,7 @@ export function ShellView(
       <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title>{title} — sharehtml</title>
+        <title>{title} — {siteName}</title>
         <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
         {assets.shellClientCss && <link rel="stylesheet" href={assets.shellClientCss} />}
         <script>
@@ -68,7 +70,8 @@ export function ShellView(
       <body>
         <div class="topbar">
           <a class="topbar-home" href="/">
-            sharehtml
+            <img src="/favicon.svg" alt="" width="20" height="20" />
+            {siteName}
           </a>
           <div class="topbar-title-wrapper">
             <div class="topbar-title">{title}</div>
