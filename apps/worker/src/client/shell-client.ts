@@ -93,6 +93,9 @@ function getRequiredElementById<T extends Element>(id: string, ctor: ElementCons
 const config = getCommentConfig();
 const DOC_ID = config.docId;
 const USER_EMAIL = config.email;
+// The identity the server stores on this connection's comments and reactions. Anonymous
+// viewers get a fresh one per connection, so it can differ from USER_EMAIL.
+let selfEmail = USER_EMAIL;
 const AUTH_MODE = config.authMode;
 const CAN_MANAGE_SHARING = config.canManageSharing;
 // False for anonymous viewers in public-read mode: no comments, reactions or presence.
@@ -1282,7 +1285,11 @@ function parseServerMessage(value: unknown): ServerMessage | null {
   switch (value.type) {
     case "users:list":
       if (!Array.isArray(value.users) || !value.users.every(isUserPresence)) return null;
-      return { type: "users:list", users: value.users };
+      return {
+        type: "users:list",
+        users: value.users,
+        self: typeof value.self === "string" ? value.self : undefined,
+      };
     case "comments:list":
       if (!Array.isArray(value.comments) || !value.comments.every(isComment)) return null;
       return { type: "comments:list", comments: value.comments };
@@ -1331,10 +1338,11 @@ function parseServerMessage(value: unknown): ServerMessage | null {
 function handleServerMessage(msg: ServerMessage) {
   switch (msg.type) {
     case "users:list":
+      if (msg.self) selfEmail = msg.self;
       users.clear();
       for (const u of msg.users) {
         users.set(u.email, u);
-        if (u.email === USER_EMAIL) userColor = u.color;
+        if (u.email === selfEmail) userColor = u.color;
       }
       renderPresence();
       break;
@@ -1984,7 +1992,7 @@ function createReactionCard(group: ReactionGroup) {
     const d = emojiData.get(r.emoji)!;
     d.count++;
     d.authors.push(r.author_name);
-    if (r.author_email === USER_EMAIL) {
+    if (r.author_email === selfEmail) {
       d.myReactionId = r.id;
     }
   }
@@ -2128,7 +2136,7 @@ function createCommentCard(comment: Comment) {
   });
   rightActions.appendChild(resolveBtn);
 
-  if (comment.author_email === USER_EMAIL) {
+  if (comment.author_email === selfEmail) {
     const deleteBtn = document.createElement("button");
     deleteBtn.className = "comment-action";
     deleteBtn.textContent = "delete";

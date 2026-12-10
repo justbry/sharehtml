@@ -269,4 +269,53 @@ describe("public-read: anonymous collaboration", () => {
     response.webSocket?.accept();
     response.webSocket?.close();
   });
+
+  async function joinAnonymously(id: string, testEnv: Env) {
+    const response = await openSocket(id, testEnv);
+    const socket = response.webSocket;
+    if (!socket) throw new Error("expected a WebSocket");
+    const messages: Array<Record<string, unknown>> = [];
+    socket.addEventListener("message", (event) => {
+      if (typeof event.data === "string" && event.data !== "pong") messages.push(JSON.parse(event.data));
+    });
+    socket.accept();
+    socket.send(JSON.stringify({ type: "user:join", name: "Reader", email: "spoofed@example.com" }));
+    await vi.waitFor(() => expect(messages.some((m) => m.type === "users:list")).toBe(true));
+    const self = messages.find((m) => m.type === "users:list")?.self;
+    return { socket, messages, self };
+  }
+
+  it("gives each anonymous connection its own identity and tells the client", async () => {
+    const id = await publishAsServiceToken();
+    const testEnv = publicReadEnv({ ANONYMOUS_COMMENTS: "true" });
+
+    const first = await joinAnonymously(id, testEnv);
+    const second = await joinAnonymously(id, testEnv);
+    expect(first.self).toMatch(/^anon-[a-z0-9]+@anonymous\.invalid$/);
+    expect(second.self).toMatch(/^anon-[a-z0-9]+@anonymous\.invalid$/);
+    expect(first.self).not.toBe(second.self);
+    // users:list arrives before comments:list, so the client knows itself before rendering.
+    expect(first.messages[0]?.type).toBe("users:list");
+
+    first.socket.send(JSON.stringify({ type: "comment:create", id: "c-own", content: "hi", anchor: null, parent_id: null }));
+    await vi.waitFor(() => expect(first.messages.some((m) => m.type === "comment:created")).toBe(true));
+    const created = first.messages.find((m) => m.type === "comment:created")?.comment as { author_email: string };
+    expect(created.author_email).toBe(first.self);
+
+    first.socket.close();
+    second.socket.close();
+  });
+
+  it("rate-limits anonymous writes per connection", async () => {
+    const id = await publishAsServiceToken();
+    const { socket, messages } = await joinAnonymously(id, publicReadEnv({ ANONYMOUS_COMMENTS: "true" }));
+
+    for (let i = 0; i < 15; i++) {
+      socket.send(JSON.stringify({ type: "comment:create", id: `c-${i}`, content: `n${i}`, anchor: null, parent_id: null }));
+    }
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(messages.filter((m) => m.type === "comment:created")).toHaveLength(10);
+
+    socket.close();
+  });
 });

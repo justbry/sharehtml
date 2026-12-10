@@ -17,7 +17,7 @@ const ANONYMOUS_WRITES_PER_DOCUMENT = 60;
 const ANONYMOUS_WRITE_WINDOW_MS = 60_000;
 
 const writeMessageTypes = new Set<string>([
-  "user:join", "user:set_name",
+  "user:set_name",
   "comment:create", "comment:update", "comment:delete", "comment:resolve",
   "reaction:add", "reaction:remove",
 ]);
@@ -63,14 +63,12 @@ interface WriteWindow {
   count: number;
 }
 
-function takeFromWindow(window: WriteWindow, limit: number, now: number): boolean {
+function hasRoom(window: WriteWindow, limit: number, now: number): boolean {
   if (now - window.start >= ANONYMOUS_WRITE_WINDOW_MS) {
     window.start = now;
     window.count = 0;
   }
-  if (window.count >= limit) return false;
-  window.count++;
-  return true;
+  return window.count < limit;
 }
 
 // At WebSocket accept time, only { verifiedEmail } is stored — the full
@@ -300,6 +298,8 @@ export class DocumentDO extends DurableObject<Env> {
 
     if (!isClientMessage(parsed)) return;
     if (writeMessageTypes.has(parsed.type) && !this.allowWrite(ws)) return;
+    // One join per anonymous connection: re-joins would only re-broadcast presence.
+    if (parsed.type === "user:join" && parseAnonymous(ws.deserializeAttachment()) && this.getAttachment(ws)) return;
 
     switch (parsed.type) {
       case "user:join":
@@ -331,8 +331,11 @@ export class DocumentDO extends DurableObject<Env> {
       socketWindow = { start: now, count: 0 };
       this.anonymousSocketWrites.set(ws, socketWindow);
     }
-    return takeFromWindow(socketWindow, ANONYMOUS_WRITES_PER_SOCKET, now) &&
-      takeFromWindow(this.anonymousDocumentWrites, ANONYMOUS_WRITES_PER_DOCUMENT, now);
+    if (!hasRoom(socketWindow, ANONYMOUS_WRITES_PER_SOCKET, now)) return false;
+    if (!hasRoom(this.anonymousDocumentWrites, ANONYMOUS_WRITES_PER_DOCUMENT, now)) return false;
+    socketWindow.count++;
+    this.anonymousDocumentWrites.count++;
+    return true;
   }
 
   private async handleUserJoin(ws: WebSocket, msg: Extract<ClientMessage, { type: "user:join" }>) {
@@ -375,6 +378,15 @@ export class DocumentDO extends DurableObject<Env> {
 
     const comments = this.getComments();
     const reactions = this.getReactions();
+    // users:list goes first so the client knows its own identity before it renders
+    // which comments and reactions it may edit.
+    ws.send(
+      JSON.stringify({
+        type: "users:list",
+        users: Array.from(this.presence.values()),
+        self: email,
+      } satisfies ServerMessage),
+    );
     ws.send(
       JSON.stringify({
         type: "comments:list",
@@ -385,12 +397,6 @@ export class DocumentDO extends DurableObject<Env> {
       JSON.stringify({
         type: "reactions:list",
         reactions,
-      } satisfies ServerMessage),
-    );
-    ws.send(
-      JSON.stringify({
-        type: "users:list",
-        users: Array.from(this.presence.values()),
       } satisfies ServerMessage),
     );
 

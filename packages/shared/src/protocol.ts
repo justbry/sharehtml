@@ -20,7 +20,8 @@ export type ClientMessage =
 
 // Server → Client messages
 export type ServerMessage =
-  | { type: "users:list"; users: UserPresence[] }
+  // self: the identity the server assigned this connection (anonymous viewers get one per connection).
+  | { type: "users:list"; users: UserPresence[]; self?: string }
   | { type: "comments:list"; comments: Comment[] }
   | { type: "user:joined"; user: UserPresence }
   | { type: "user:left"; email: string }
