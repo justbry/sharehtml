@@ -621,10 +621,15 @@ export class DocumentDO extends DurableObject<Env> {
     let updatedComments = 0;
     let resolvedComments = 0;
     let reactionsChanged = false;
+    const commentRows = this.sql.exec<CommentRow>("SELECT * FROM comments ORDER BY created_at ASC").toArray();
+    const reactionRows = this.sql.exec<ReactionRow>("SELECT * FROM reactions ORDER BY created_at ASC").toArray();
+    if (commentRows.length === 0 && reactionRows.length === 0) {
+      return { updatedComments, resolvedComments, reactionsChanged };
+    }
+
     const textDiff = diffText(oldText, newText);
     const nextElements = await collectAnnotatableElementsFromHtml(newHtml);
 
-    const commentRows = this.sql.exec<CommentRow>("SELECT * FROM comments ORDER BY created_at ASC").toArray();
     for (const row of commentRows) {
       const comment = this.rowToComment(row);
       if (!comment.anchor) continue;
@@ -660,7 +665,6 @@ export class DocumentDO extends DurableObject<Env> {
       });
     }
 
-    const reactionRows = this.sql.exec<ReactionRow>("SELECT * FROM reactions ORDER BY created_at ASC").toArray();
     for (const row of reactionRows) {
       const reaction = this.rowToReaction(row);
       const nextAnchor = this.remapAnchor(reaction.anchor, oldText, newText, textDiff, nextElements);

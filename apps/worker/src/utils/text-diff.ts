@@ -128,28 +128,30 @@ function diffMiddle(oldText: string, newText: string): TextDiffOp[] {
   return buildMyersDiff(oldText, newText);
 }
 
+// Myers is O((N+M)·D) time and the backtrace keeps O(D²) state, so a large rewrite
+// of a big document would exhaust the Durable Object's memory. Past this many edits
+// the changed middle is treated as one replacement: anchors in the common prefix and
+// suffix still map, anchors inside the rewrite resolve.
+export const MAX_EDIT_DISTANCE = 1000;
+
 function buildMyersDiff(oldText: string, newText: string): TextDiffOp[] {
   const oldLength = oldText.length;
   const newLength = newText.length;
-  const max = oldLength + newLength;
-  const trace: Array<Map<number, number>> = [];
-  let frontier = new Map<number, number>();
-  frontier.set(1, 0);
+  const maxDistance = Math.min(oldLength + newLength, MAX_EDIT_DISTANCE);
+  const offset = maxDistance + 1;
+  // frontier[diagonal + offset] = furthest old index reached on that diagonal.
+  const frontier = new Int32Array(2 * offset + 1);
+  // trace[d] holds frontier diagonals -d..d before step d, indexed diagonal + d.
+  const trace: Int32Array[] = [];
 
-  for (let distance = 0; distance <= max; distance++) {
-    trace.push(new Map(frontier));
+  for (let distance = 0; distance <= maxDistance; distance++) {
+    trace.push(frontier.slice(offset - distance, offset + distance + 1));
 
     for (let diagonal = -distance; diagonal <= distance; diagonal += 2) {
       const moveDown = diagonal === -distance ||
-        (
-          diagonal !== distance &&
-          (frontier.get(diagonal - 1) ?? Number.NEGATIVE_INFINITY) <
-            (frontier.get(diagonal + 1) ?? Number.NEGATIVE_INFINITY)
-        );
+        (diagonal !== distance && frontier[offset + diagonal - 1] < frontier[offset + diagonal + 1]);
 
-      let oldIndex = moveDown
-        ? (frontier.get(diagonal + 1) ?? 0)
-        : (frontier.get(diagonal - 1) ?? 0) + 1;
+      let oldIndex = moveDown ? frontier[offset + diagonal + 1] : frontier[offset + diagonal - 1] + 1;
       let newIndex = oldIndex - diagonal;
 
       while (
@@ -161,7 +163,7 @@ function buildMyersDiff(oldText: string, newText: string): TextDiffOp[] {
         newIndex++;
       }
 
-      frontier.set(diagonal, oldIndex);
+      frontier[offset + diagonal] = oldIndex;
 
       if (oldIndex >= oldLength && newIndex >= newLength) {
         return backtrackMyers(trace, oldText, newText);
@@ -176,7 +178,7 @@ function buildMyersDiff(oldText: string, newText: string): TextDiffOp[] {
 }
 
 function backtrackMyers(
-  trace: Array<Map<number, number>>,
+  trace: Int32Array[],
   oldText: string,
   newText: string,
 ): TextDiffOp[] {
@@ -186,16 +188,13 @@ function backtrackMyers(
 
   for (let distance = trace.length - 1; distance >= 0; distance--) {
     const frontier = trace[distance];
+    const at = (diagonal: number) => frontier[diagonal + distance];
     const diagonal = oldIndex - newIndex;
 
     const moveDown = diagonal === -distance ||
-      (
-        diagonal !== distance &&
-        (frontier.get(diagonal - 1) ?? Number.NEGATIVE_INFINITY) <
-          (frontier.get(diagonal + 1) ?? Number.NEGATIVE_INFINITY)
-      );
+      (diagonal !== distance && at(diagonal - 1) < at(diagonal + 1));
     const previousDiagonal = moveDown ? diagonal + 1 : diagonal - 1;
-    const previousOldIndex = frontier.get(previousDiagonal) ?? 0;
+    const previousOldIndex = distance === 0 ? 0 : at(previousDiagonal);
     const previousNewIndex = previousOldIndex - previousDiagonal;
 
     while (oldIndex > previousOldIndex && newIndex > previousNewIndex) {
