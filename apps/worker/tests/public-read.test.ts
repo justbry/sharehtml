@@ -155,6 +155,44 @@ describe("public-read: protected publish API", () => {
   });
 });
 
+// Deterministic prose, so two seeds give two documents that share little text.
+function prose(length: number, seed: number): string {
+  const words = ["counsel", "packet", "exhibit", "motion", "filing", "hearing", "record", "brief", "order", "notice"];
+  let state = seed;
+  let text = "";
+  while (text.length < length) {
+    state = (state * 1103515245 + 12345) & 0x7fffffff;
+    text += `${words[state % words.length]} `;
+  }
+  return text;
+}
+
+describe("public-read: updating a large document", () => {
+  // Regression: updating a ~36 KB document with a rewritten ~49 KB one returned 500.
+  // The anchor migration diffed the whole text with an unbounded Myers trace and ran
+  // the Durable Object out of memory.
+  it("lets a service token replace a document with largely rewritten content", async () => {
+    const headers = { "Cf-Access-Jwt-Assertion": await serviceTokenJwt() };
+    const create = await call(new Request(`${ORIGIN}/api/documents`, {
+      method: "POST",
+      headers,
+      body: uploadForm(`<html><body><p>${prose(36_000, 1)}</p></body></html>`),
+    }));
+    expect(create.status).toBe(200);
+    const { id }: { id: string } = await create.json();
+
+    const put = await call(new Request(`${ORIGIN}/api/documents/${id}`, {
+      method: "PUT",
+      headers,
+      body: uploadForm(`<html><body><p>${prose(49_000, 2)}</p></body></html>`),
+    }));
+    expect(put.status).toBe(200);
+    const body: { id: string; size: number } = await put.json();
+    expect(body.id).toBe(id);
+    expect(body.size).toBeGreaterThan(49_000);
+  });
+});
+
 describe("public-read: anonymous viewing", () => {
   it("serves the viewer shell without login, with collaboration off", async () => {
     const id = await publishAsServiceToken();
