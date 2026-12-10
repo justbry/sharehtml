@@ -771,7 +771,9 @@ function openDocumentLink(rawHref: unknown) {
 
 function getShareDescription(): string {
   if (shareMessageOverride) return shareMessageOverride;
-  if (AUTH_MODE === "public-read") return "anyone with the link can view";
+  if (AUTH_MODE === "public-read") {
+    return COLLABORATION ? "anyone with the link can view and comment" : "anyone with the link can view";
+  }
   if (AUTH_MODE !== "access") return "anyone with the link can view and comment";
   switch (shareMode) {
     case "link":
@@ -938,7 +940,10 @@ function init() {
 }
 
 function showNameModal() {
-  modalEmail.textContent = USER_EMAIL;
+  // Anonymous public-read viewers have a placeholder address; show what the name is for instead.
+  modalEmail.textContent = AUTH_MODE === "public-read" && USER_EMAIL.endsWith("@anonymous.invalid")
+    ? "shown next to your comments"
+    : USER_EMAIL;
   nameModal.style.display = "flex";
   nameInput.focus();
 }

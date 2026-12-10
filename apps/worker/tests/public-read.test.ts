@@ -162,6 +162,7 @@ describe("public-read: anonymous viewing", () => {
     expect(response.status).toBe(200);
     const html = await response.text();
     expect(html).toContain('"collaboration":false');
+    expect(html).toContain("anyone with the link can view<");
     expect(html).toContain('"authMode":"public-read"');
   });
 
@@ -261,8 +262,9 @@ describe("public-read: anonymous collaboration", () => {
     const id = await publishAsServiceToken();
     const testEnv = publicReadEnv({ ANONYMOUS_COMMENTS: "true" });
 
-    const shell = await call(new Request(`${ORIGIN}/d/${id}`), testEnv);
-    expect(await shell.text()).toContain('"collaboration":true');
+    const shell = await (await call(new Request(`${ORIGIN}/d/${id}`), testEnv)).text();
+    expect(shell).toContain('"collaboration":true');
+    expect(shell).toContain("anyone with the link can view and comment");
 
     const response = await openSocket(id, testEnv);
     expect(response.status).toBe(101);

@@ -15,6 +15,8 @@ import { USER_COLORS } from "./registry.js";
 const ANONYMOUS_WRITES_PER_SOCKET = 10;
 const ANONYMOUS_WRITES_PER_DOCUMENT = 60;
 const ANONYMOUS_WRITE_WINDOW_MS = 60_000;
+// Minimum gap between presence updates from one anonymous socket; each is broadcast to every viewer.
+const ANONYMOUS_PRESENCE_INTERVAL_MS = 200;
 
 const writeMessageTypes = new Set<string>([
   "user:set_name",
@@ -92,6 +94,7 @@ export class DocumentDO extends DurableObject<Env> {
   // In memory only: hibernation resets the windows, which errs toward allowing writes.
   private anonymousSocketWrites = new WeakMap<WebSocket, WriteWindow>();
   private anonymousDocumentWrites: WriteWindow = { start: 0, count: 0 };
+  private anonymousLastPresence = new WeakMap<WebSocket, number>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -298,6 +301,7 @@ export class DocumentDO extends DurableObject<Env> {
 
     if (!isClientMessage(parsed)) return;
     if (writeMessageTypes.has(parsed.type) && !this.allowWrite(ws)) return;
+    if (parsed.type === "presence:update" && !this.allowPresence(ws)) return;
     // One join per anonymous connection: re-joins would only re-broadcast presence.
     if (parsed.type === "user:join" && parseAnonymous(ws.deserializeAttachment()) && this.getAttachment(ws)) return;
 
@@ -321,6 +325,14 @@ export class DocumentDO extends DurableObject<Env> {
       case "reaction:remove":
         return this.handleReactionRemove(ws, parsed);
     }
+  }
+
+  private allowPresence(ws: WebSocket): boolean {
+    if (!parseAnonymous(ws.deserializeAttachment())) return true;
+    const now = Date.now();
+    if (now - (this.anonymousLastPresence.get(ws) ?? 0) < ANONYMOUS_PRESENCE_INTERVAL_MS) return false;
+    this.anonymousLastPresence.set(ws, now);
+    return true;
   }
 
   private allowWrite(ws: WebSocket): boolean {

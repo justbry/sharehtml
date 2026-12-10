@@ -18,9 +18,9 @@ interface ShellParams {
   siteName: string;
 }
 
-function getShareDescription(authMode: AuthMode, shareMode: ShareMode): string {
+function getShareDescription(authMode: AuthMode, shareMode: ShareMode, collaboration: boolean): string {
   if (authMode === "public-read") {
-    return "anyone with the link can view";
+    return collaboration ? "anyone with the link can view and comment" : "anyone with the link can view";
   }
   if (authMode !== "access") {
     return "anyone with the link can view and comment";
@@ -159,7 +159,7 @@ export function ShellView(
               </select>
             </div>
             <div class="share-mode-description" id="share-mode-description">
-              {getShareDescription(authMode, shareMode)}
+              {getShareDescription(authMode, shareMode, collaboration)}
             </div>
             <div class="share-emails-section" id="share-emails-section" style={shareMode !== "emails" ? "display:none" : ""}>
               <div class="share-email-row">
