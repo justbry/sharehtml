@@ -79,6 +79,18 @@ If a document with the same filename exists, the CLI will prompt to update it. U
 | `sharehtml config set-url <url>` | Set the sharehtml URL |
 | `sharehtml config show` | Show current configuration |
 
+## Service token auth
+
+For a worker whose Cloudflare Access application accepts only a service token (`AUTH_MODE=public-read`), set both variables instead of running `sharehtml login`:
+
+```bash
+export SHAREHTML_ACCESS_CLIENT_ID=<client id>.access
+export SHAREHTML_ACCESS_CLIENT_SECRET=<client secret>
+sharehtml deploy my-report.html
+```
+
+The CLI sends them as `CF-Access-Client-Id` and `CF-Access-Client-Secret`. When both are set they take priority over a `cloudflared` login.
+
 ## Need to deploy your own sharehtml worker?
 
 See the main repository for setup instructions:

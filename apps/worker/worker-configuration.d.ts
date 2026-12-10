@@ -19,10 +19,12 @@ declare namespace Cloudflare {
 	interface Env {
 		DOCUMENTS_BUCKET: R2Bucket;
 		ASSETS: Fetcher;
-		AUTH_MODE: "access" | "none";
-		ACCESS_AUD?: "";
-		ACCESS_TEAM?: "";
+		AUTH_MODE: "access" | "none" | "public-read";
+		ACCESS_AUD?: string;
+		ACCESS_TEAM?: string;
 		VIEWER_CAPABILITY_SECRET?: string;
+		PUBLISHER_EMAIL?: string;
+		ANONYMOUS_COMMENTS?: string;
 		DOCUMENT_DO: DurableObjectNamespace<import("./src/index").DocumentDO>;
 		REGISTRY_DO: DurableObjectNamespace<import("./src/index").RegistryDO>;
 	}

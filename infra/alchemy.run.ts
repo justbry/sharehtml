@@ -5,7 +5,9 @@
 //   just deploy  # creates the R2 bucket, Access app and Worker
 //
 // The worker is built by its own Vite config first, then uploaded as a prebuilt bundle with its static assets.
-// AUTH_MODE is "access": the worker verifies the Cloudflare Access JWT, and Access sits in front of every hostname.
+// AUTH_MODE is "public-read": anyone can read a document by its link with no login, and only the publish API
+// (/api/*) is protected. Cloudflare Access covers just that path and admits only the publisher service token;
+// the worker verifies the Access JWT itself on every API request, so a request that skips Access gets 401.
 // Never switch AUTH_MODE to "none" on this hostname, that would let anyone publish pages on trifold.app.
 import * as Alchemy from "alchemy";
 import * as Cloudflare from "@alchemy.run/cloudflare";
@@ -23,25 +25,26 @@ export default Alchemy.Stack(
     state: Alchemy.localState(),
   },
   Effect.gen(function* () {
-    // Comma-separated emails Access lets in, or "*" for anyone who can pass a login (one-time PIN by default).
-    // With "*", anyone with an email can also publish pages on this hostname, because the worker trusts the Access identity.
-    const allowedEmails = (yield* Config.String("ALLOWED_EMAILS"))
-      .split(",")
-      .map((email) => email.trim())
-      .filter(Boolean);
-    // The Zero Trust team name, the part before .cloudflareaccess.com.
+    // The Zero Trust team name, the part before .cloudflareaccess.com. The worker uses it to verify Access JWTs.
     const accessTeam = yield* Config.String("ACCESS_TEAM");
+    // UUID of the publisher service token, created in the Zero Trust dashboard so its secret never lands in
+    // Alchemy state: it goes straight from the dashboard into sec. Not a secret itself.
+    const serviceTokenId = yield* Config.String("ACCESS_SERVICE_TOKEN_ID");
     const viewerSecret = yield* Config.Redacted("VIEWER_CAPABILITY_SECRET");
 
     const documents = yield* Cloudflare.R2.Bucket("Documents", { name: "sharehtml-documents" });
 
-    const access = yield* Cloudflare.Access.Application("ShareAccess", {
+    // Path-scoped: Access fronts /api and everything under it, nothing else, so viewers never see a login.
+    // non_identity admits the service token only; no email login exists for this application.
+    const access = yield* Cloudflare.Access.Application("PublishApi", {
       type: "self_hosted",
+      name: "sharehtml publish API",
+      domain: `${HOSTNAME}/api`,
       policies: [
         {
-          decision: "allow",
-          include: allowedEmails.includes("*") ? ["everyone"] : allowedEmails.map((email) => ({ email })),
-          sessionDuration: "24h",
+          name: "sharehtml publisher service token",
+          decision: "non_identity",
+          include: [{ serviceToken: serviceTokenId }],
         },
       ],
     });
@@ -51,7 +54,6 @@ export default Alchemy.Stack(
       compatibility: { date: "2026-11-24" },
       domain: HOSTNAME,
       workersDev: false,
-      access,
       assets: {
         directory: resolve(dist, "client"),
         runWorkerFirst: ["/d/*", "/api/*", "/health", "/"],
@@ -62,7 +64,9 @@ export default Alchemy.Stack(
         DOCUMENTS_BUCKET: documents,
         DOCUMENT_DO: Cloudflare.DurableObject("DocumentDO"),
         REGISTRY_DO: Cloudflare.DurableObject("RegistryDO"),
-        AUTH_MODE: "access",
+        AUTH_MODE: "public-read",
+        // "true" lets anonymous viewers comment and react (rate-limited per socket and per document).
+        ANONYMOUS_COMMENTS: "false",
         ACCESS_AUD: access.aud,
         ACCESS_TEAM: accessTeam,
         VIEWER_CAPABILITY_SECRET: viewerSecret,

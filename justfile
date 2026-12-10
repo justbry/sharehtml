@@ -15,7 +15,7 @@ setup:
     pnpm install --frozen-lockfile
     cd infra && npm install --no-audit --no-fund
 
-# Create infra/.env with a generated viewer secret. Fill in ALLOWED_EMAILS and ACCESS_TEAM by hand.
+# Create infra/.env with a generated viewer secret. Fill in ACCESS_TEAM and ACCESS_SERVICE_TOKEN_ID by hand.
 env:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -23,13 +23,13 @@ env:
     if [ -e "$f" ]; then echo "$f exists, leaving it alone"; exit 0; fi
     umask 077
     {
-      echo "# Comma-separated emails Cloudflare Access lets in."
-      echo "ALLOWED_EMAILS="
       echo "# Zero Trust team name: the part before .cloudflareaccess.com."
       echo "ACCESS_TEAM="
+      echo "# UUID of the publisher service token (Zero Trust > Access > Service auth). Not the secret."
+      echo "ACCESS_SERVICE_TOKEN_ID="
       echo "VIEWER_CAPABILITY_SECRET=$(openssl rand -hex 32)"
     } > "$f"
-    echo "wrote $f, now set ALLOWED_EMAILS and ACCESS_TEAM"
+    echo "wrote $f, now set ACCESS_TEAM and ACCESS_SERVICE_TOKEN_ID"
 
 # Build the worker with its own Vite config (production env). Output: apps/worker/dist.
 build:
@@ -48,7 +48,7 @@ test:
 plan: build
     cd infra && {{alchemy}} plan --profile {{profile}} --stage {{stage}}
 
-# Create or update the R2 bucket, Access application and Worker at share.trifold.app.
+# Create or update the R2 bucket, the /api Access application and the Worker at share.trifold.app.
 deploy: build
     cd infra && {{alchemy}} deploy --profile {{profile}} --stage {{stage}}
 
@@ -62,4 +62,9 @@ destroy:
 
 # Point the sharehtml CLI at the deployed worker.
 cli-config:
-    pnpm sharehtml config set-url https://share.trifold.app
+    bun apps/cli/src/index.ts config set-url https://share.trifold.app
+
+# Publish a file with the service token from sec, using this checkout's CLI (the npm release has no
+# service-token support). Extra flags go after the file, e.g. `just publish page.html -u`.
+publish file *flags:
+    sec run --env trifold/sharehtml --human -- bun apps/cli/src/index.ts deploy "$(cd '{{invocation_directory()}}' && realpath '{{file}}')" {{flags}}

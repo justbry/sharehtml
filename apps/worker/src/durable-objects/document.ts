@@ -8,6 +8,19 @@ import { findAnchorRangeInText, getElementSelector, rebuildAnchor } from "../uti
 import { collectAnnotatableElementsFromHtml, remapElementAnchor } from "../utils/document-elements.js";
 import { diffText, mapRangeThroughDiff } from "../utils/text-diff.js";
 import { WEBSOCKET_SUBPROTOCOL } from "../utils/security-constants.js";
+import { USER_COLORS } from "./registry.js";
+
+// Writes an anonymous socket may make per window, and anonymous writes per
+// document per window across all sockets (reconnecting does not reset this one).
+const ANONYMOUS_WRITES_PER_SOCKET = 10;
+const ANONYMOUS_WRITES_PER_DOCUMENT = 60;
+const ANONYMOUS_WRITE_WINDOW_MS = 60_000;
+
+const writeMessageTypes = new Set<string>([
+  "user:join", "user:set_name",
+  "comment:create", "comment:update", "comment:delete", "comment:resolve",
+  "reaction:add", "reaction:remove",
+]);
 
 const clientMessageTypes = new Set<string>([
   "user:join", "user:set_name", "presence:update",
@@ -24,6 +37,7 @@ interface WsAttachment {
   name: string;
   color: string;
   verifiedEmail?: string;
+  anonymous?: boolean;
 }
 
 function parseAttachment(raw: unknown): WsAttachment | null {
@@ -36,7 +50,27 @@ function parseAttachment(raw: unknown): WsAttachment | null {
     name: raw.name,
     color: raw.color,
     verifiedEmail: typeof raw.verifiedEmail === "string" ? raw.verifiedEmail : undefined,
+    anonymous: raw.anonymous === true,
   };
+}
+
+function parseAnonymous(raw: unknown): boolean {
+  return isRecord(raw) && raw.anonymous === true;
+}
+
+interface WriteWindow {
+  start: number;
+  count: number;
+}
+
+function takeFromWindow(window: WriteWindow, limit: number, now: number): boolean {
+  if (now - window.start >= ANONYMOUS_WRITE_WINDOW_MS) {
+    window.start = now;
+    window.count = 0;
+  }
+  if (window.count >= limit) return false;
+  window.count++;
+  return true;
 }
 
 // At WebSocket accept time, only { verifiedEmail } is stored — the full
@@ -57,6 +91,9 @@ function getSelectedWebSocketProtocol(header: string | null): string | null {
 export class DocumentDO extends DurableObject<Env> {
   sql: SqlStorage;
   presence: Map<string, UserPresence> = new Map();
+  // In memory only: hibernation resets the windows, which errs toward allowing writes.
+  private anonymousSocketWrites = new WeakMap<WebSocket, WriteWindow>();
+  private anonymousDocumentWrites: WriteWindow = { start: 0, count: 0 };
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -186,6 +223,7 @@ export class DocumentDO extends DurableObject<Env> {
         return new Response("Expected WebSocket", { status: 426 });
       }
       const verifiedEmail = request.headers.get("X-Verified-Email") || undefined;
+      const anonymous = request.headers.get("X-Anonymous") === "1";
       const selectedProtocol = getSelectedWebSocketProtocol(
         request.headers.get("Sec-WebSocket-Protocol"),
       );
@@ -193,7 +231,7 @@ export class DocumentDO extends DurableObject<Env> {
       this.ctx.acceptWebSocket(pair[1]);
       // Store verified email from Access JWT so handleUserJoin can enforce it
       if (verifiedEmail) {
-        pair[1].serializeAttachment({ verifiedEmail });
+        pair[1].serializeAttachment(anonymous ? { verifiedEmail, anonymous } : { verifiedEmail });
       }
       const headers = new Headers();
       if (selectedProtocol) {
@@ -261,6 +299,7 @@ export class DocumentDO extends DurableObject<Env> {
     }
 
     if (!isClientMessage(parsed)) return;
+    if (writeMessageTypes.has(parsed.type) && !this.allowWrite(ws)) return;
 
     switch (parsed.type) {
       case "user:join":
@@ -284,9 +323,22 @@ export class DocumentDO extends DurableObject<Env> {
     }
   }
 
+  private allowWrite(ws: WebSocket): boolean {
+    if (!parseAnonymous(ws.deserializeAttachment())) return true;
+    const now = Date.now();
+    let socketWindow = this.anonymousSocketWrites.get(ws);
+    if (!socketWindow) {
+      socketWindow = { start: now, count: 0 };
+      this.anonymousSocketWrites.set(ws, socketWindow);
+    }
+    return takeFromWindow(socketWindow, ANONYMOUS_WRITES_PER_SOCKET, now) &&
+      takeFromWindow(this.anonymousDocumentWrites, ANONYMOUS_WRITES_PER_DOCUMENT, now);
+  }
+
   private async handleUserJoin(ws: WebSocket, msg: Extract<ClientMessage, { type: "user:join" }>) {
     // Use verified email from Access JWT if available, ignore client-claimed email
     const verifiedEmail = parseVerifiedEmail(ws.deserializeAttachment());
+    const anonymous = parseAnonymous(ws.deserializeAttachment());
     const email = verifiedEmail || msg.email;
     const name = msg.name.slice(0, DocumentDO.MAX_NAME_LENGTH);
 
@@ -296,10 +348,14 @@ export class DocumentDO extends DurableObject<Env> {
       name,
       color: "",
       verifiedEmail,
+      anonymous,
     };
 
-    const user = await registry.getUser(email);
-    if (user) {
+    // Anonymous identities are per connection, so they are not stored in the registry.
+    const user = anonymous ? null : await registry.getUser(email);
+    if (anonymous) {
+      attachment.color = USER_COLORS[Math.floor(Math.random() * USER_COLORS.length)];
+    } else if (user) {
       attachment.color = user.color;
       attachment.name = user.display_name;
     } else {
@@ -355,8 +411,10 @@ export class DocumentDO extends DurableObject<Env> {
     if (!attachment) return;
 
     const name = msg.name.slice(0, DocumentDO.MAX_NAME_LENGTH);
-    const registry = getRegistry(this.env);
-    await registry.setUser(attachment.email, name);
+    if (!attachment.anonymous) {
+      const registry = getRegistry(this.env);
+      await registry.setUser(attachment.email, name);
+    }
 
     attachment.name = name;
     ws.serializeAttachment(attachment);

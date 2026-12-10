@@ -106,7 +106,8 @@ function getLoginErrorMessage(canLogin: boolean): string {
   if (canLogin) {
     return "Authentication required. Run: sharehtml login";
   }
-  return "Authentication required. Install cloudflared and run: sharehtml login";
+  return "Authentication required. Install cloudflared and run: sharehtml login, " +
+    "or set SHAREHTML_ACCESS_CLIENT_ID and SHAREHTML_ACCESS_CLIENT_SECRET to a valid service token";
 }
 
 async function checkResponse(

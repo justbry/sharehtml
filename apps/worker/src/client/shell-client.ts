@@ -8,7 +8,7 @@ import {
   WEBSOCKET_SUBPROTOCOL,
 } from "../utils/security-constants.js";
 
-type AuthMode = "access" | "none";
+type AuthMode = "access" | "none" | "public-read";
 type ShareMode = "private" | "link" | "emails";
 type ShareResponse = { mode: ShareMode; emails: string[] };
 
@@ -26,6 +26,7 @@ interface CommentConfig {
   authMode: AuthMode;
   shareMode: ShareMode;
   canManageSharing: boolean;
+  collaboration: boolean;
   contentPath: string;
   collabJsPath: string;
   viewerCapabilityToken: string;
@@ -52,9 +53,10 @@ function parseCommentConfig(value: unknown): CommentConfig | null {
   if (!isRecord(value)) return null;
   if (typeof value.docId !== "string") return null;
   if (typeof value.email !== "string") return null;
-  if (value.authMode !== "access" && value.authMode !== "none") return null;
+  if (value.authMode !== "access" && value.authMode !== "none" && value.authMode !== "public-read") return null;
   if (value.shareMode !== "private" && value.shareMode !== "link" && value.shareMode !== "emails") return null;
   if (typeof value.canManageSharing !== "boolean") return null;
+  if (typeof value.collaboration !== "boolean") return null;
   if (typeof value.contentPath !== "string") return null;
   if (typeof value.collabJsPath !== "string") return null;
   if (typeof value.viewerCapabilityToken !== "string") return null;
@@ -65,6 +67,7 @@ function parseCommentConfig(value: unknown): CommentConfig | null {
     authMode: value.authMode,
     shareMode: value.shareMode,
     canManageSharing: value.canManageSharing,
+    collaboration: value.collaboration,
     contentPath: value.contentPath,
     collabJsPath: value.collabJsPath,
     viewerCapabilityToken: value.viewerCapabilityToken,
@@ -92,6 +95,8 @@ const DOC_ID = config.docId;
 const USER_EMAIL = config.email;
 const AUTH_MODE = config.authMode;
 const CAN_MANAGE_SHARING = config.canManageSharing;
+// False for anonymous viewers in public-read mode: no comments, reactions or presence.
+const COLLABORATION = config.collaboration;
 const CONTENT_PATH = config.contentPath;
 const COLLAB_JS_PATH = config.collabJsPath;
 let VIEWER_CAPABILITY_TOKEN = config.viewerCapabilityToken;
@@ -763,6 +768,7 @@ function openDocumentLink(rawHref: unknown) {
 
 function getShareDescription(): string {
   if (shareMessageOverride) return shareMessageOverride;
+  if (AUTH_MODE === "public-read") return "anyone with the link can view";
   if (AUTH_MODE !== "access") return "anyone with the link can view and comment";
   switch (shareMode) {
     case "link":
@@ -909,7 +915,9 @@ async function removeEmail(email: string): Promise<boolean> {
 
 // Init
 function init() {
-  if (!userName) {
+  if (!COLLABORATION) {
+    document.documentElement.classList.add("read-only");
+  } else if (!userName) {
     showNameModal();
   } else {
     connectWs();
@@ -1445,6 +1453,7 @@ function handleIframeMessage(e: MessageEvent) {
 
   switch (msg.type) {
     case "selection:made": {
+      if (!COLLABORATION) break;
       const selection = parseSelectionPayload(msg);
       if (!selection) break;
       setPendingSelection(selection.text, selection.anchor, selection.pixelY, selection.rect);
@@ -1458,6 +1467,7 @@ function handleIframeMessage(e: MessageEvent) {
     }
 
     case "selection:geometry": {
+      if (!COLLABORATION) break;
       const selection = parseSelectionPayload(msg);
       if (!selection) break;
       setPendingSelection(selection.text, selection.anchor, selection.pixelY, selection.rect);

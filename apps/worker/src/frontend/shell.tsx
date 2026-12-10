@@ -12,11 +12,15 @@ interface ShellParams {
   authMode: AuthMode;
   shareMode: ShareMode;
   canManageSharing: boolean;
+  collaboration: boolean;
   assets: AssetUrls;
   viewerCapabilityToken: string;
 }
 
 function getShareDescription(authMode: AuthMode, shareMode: ShareMode): string {
+  if (authMode === "public-read") {
+    return "anyone with the link can view";
+  }
   if (authMode !== "access") {
     return "anyone with the link can view and comment";
   }
@@ -39,6 +43,7 @@ export function ShellView(
     authMode,
     shareMode,
     canManageSharing,
+    collaboration,
     assets,
     viewerCapabilityToken,
   }: ShellParams,
@@ -180,6 +185,7 @@ export function ShellView(
               authMode,
               shareMode,
               canManageSharing,
+              collaboration,
               contentPath: `/d/${docId}/content`,
               collabJsPath: assets.collabJs,
               viewerCapabilityToken,

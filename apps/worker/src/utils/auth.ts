@@ -10,7 +10,21 @@ export interface AuthUser {
   source: AuthSource;
 }
 
-export type AuthSource = "access-jwt-header" | "cf-access-token" | "cookie" | "dev";
+export type AuthSource = "access-jwt-header" | "cf-access-token" | "cookie" | "dev" | "anonymous";
+
+// Identity of a viewer with no Access JWT in public-read mode. Never a real
+// address, so it cannot match a document owner or a shared-with entry.
+export const ANONYMOUS_EMAIL = "anonymous@anonymous.invalid";
+
+const ANONYMOUS_USER: AuthUser = { id: "anonymous", email: ANONYMOUS_EMAIL, source: "anonymous" };
+
+// Service token JWTs carry common_name (the client id) and no email. They act as
+// the single publisher identity, so documents survive a token rotation.
+const DEFAULT_PUBLISHER_EMAIL = "publisher@service-token.invalid";
+
+export function isAnonymous(user: AuthUser): boolean {
+  return user.source === "anonymous";
+}
 
 let jwksCache: { teamName: string; jwks: ReturnType<typeof createRemoteJWKSet> } | null = null;
 
@@ -45,7 +59,7 @@ function getAccessJWT(c: Context): { jwt: string | null; source: AuthSource | nu
   return { jwt: null, source: null };
 }
 
-async function verifyAccessJWT(jwt: string, env: Env): Promise<AuthUser | null> {
+async function verifyAccessJWT(jwt: string, env: Env): Promise<Omit<AuthUser, "source"> | null> {
   if (!env.ACCESS_AUD || !env.ACCESS_TEAM) {
     console.error("ACCESS_AUD or ACCESS_TEAM not configured");
     return null;
@@ -60,6 +74,12 @@ async function verifyAccessJWT(jwt: string, env: Env): Promise<AuthUser | null> 
 
     const { sub } = payload;
     const email = "email" in payload && typeof payload.email === "string" ? payload.email : null;
+    const commonName = "common_name" in payload && typeof payload.common_name === "string"
+      ? payload.common_name
+      : null;
+    if (!email && commonName && env.AUTH_MODE === "public-read") {
+      return { id: `service-token:${commonName}`, email: env.PUBLISHER_EMAIL || DEFAULT_PUBLISHER_EMAIL };
+    }
     if (!sub || !email) {
       console.error("JWT missing sub or email claim");
       return null;
@@ -75,6 +95,13 @@ async function verifyAccessJWT(jwt: string, env: Env): Promise<AuthUser | null> 
   }
 }
 
+export const requireAuthenticated = createMiddleware<AppBindings>(async (c, next) => {
+  if (isAnonymous(c.get("authUser"))) {
+    return c.json({ error: "unauthorized" }, 401);
+  }
+  await next();
+});
+
 export const authMiddleware = createMiddleware<AppBindings>(async (c, next) => {
   // Fail closed: only skip auth when explicitly set to "none"
   if (c.env.AUTH_MODE === "none") {
@@ -84,6 +111,16 @@ export const authMiddleware = createMiddleware<AppBindings>(async (c, next) => {
   }
 
   const { jwt, source } = getAccessJWT(c);
+
+  // Public-read: Access only fronts /api/*, so most requests carry no JWT. A missing
+  // or invalid JWT makes the viewer anonymous; routes decide what anonymous may do.
+  if (c.env.AUTH_MODE === "public-read") {
+    const user = jwt && source ? await verifyAccessJWT(jwt, c.env) : null;
+    c.set("authUser", user && source ? { ...user, source } : ANONYMOUS_USER);
+    await next();
+    return;
+  }
+
   if (!jwt || !source) {
     return c.text("Unauthorized", 401);
   }

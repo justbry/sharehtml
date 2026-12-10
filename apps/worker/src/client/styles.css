@@ -1200,3 +1200,10 @@ body {
     transform: translateY(0);
   }
 }
+
+/* Anonymous viewers in public-read mode get the document only. */
+.read-only .sidebar,
+.read-only .sidebar-toggle,
+.read-only .sidebar-backdrop {
+  display: none;
+}
