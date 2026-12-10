@@ -66,7 +66,7 @@ export default Alchemy.Stack(
         REGISTRY_DO: Cloudflare.DurableObject("RegistryDO"),
         AUTH_MODE: "public-read",
         // "true" lets anonymous viewers comment and react (rate-limited per socket and per document).
-        ANONYMOUS_COMMENTS: "false",
+        ANONYMOUS_COMMENTS: "true",
         // Name in the page header and title.
         SITE_NAME: "Share.Trifold.app",
         ACCESS_AUD: access.aud,

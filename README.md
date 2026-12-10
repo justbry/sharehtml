@@ -88,7 +88,7 @@ npx wrangler secret put VIEWER_CAPABILITY_SECRET --env production
 - Cloudflare Access covers only `/api/*`, with a `non_identity` policy that admits one service token. The worker also verifies the Access JWT on every API request, so anonymous calls get 401 even if they reach it without passing Access.
 - `/d/:id` and the viewer shell need no login. The sandboxed iframe and the viewer capability tokens work as before for anonymous viewers.
 - The home page lists nothing for anonymous visitors.
-- Comments, reactions and presence are off for anonymous viewers. Set `ANONYMOUS_COMMENTS` to `"true"` in the stack to turn them on; anonymous writes are then rate-limited per connection and per document.
+- `ANONYMOUS_COMMENTS` decides whether anonymous viewers can comment, react and show presence. The stack sets it to `"true"`: each connection then gets its own identity, writes are rate-limited per connection and per document, and presence updates are throttled. With `"false"`, anonymous viewers only read.
 
 ```bash
 just setup      # install the worker workspace and infra/
