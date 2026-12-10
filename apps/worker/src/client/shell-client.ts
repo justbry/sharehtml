@@ -8,7 +8,7 @@ import {
   WEBSOCKET_SUBPROTOCOL,
 } from "../utils/security-constants.js";
 
-type AuthMode = "access" | "none";
+type AuthMode = "access" | "none" | "public-read";
 type ShareMode = "private" | "link" | "emails";
 type ShareResponse = { mode: ShareMode; emails: string[] };
 
@@ -26,6 +26,7 @@ interface CommentConfig {
   authMode: AuthMode;
   shareMode: ShareMode;
   canManageSharing: boolean;
+  collaboration: boolean;
   contentPath: string;
   collabJsPath: string;
   viewerCapabilityToken: string;
@@ -52,9 +53,10 @@ function parseCommentConfig(value: unknown): CommentConfig | null {
   if (!isRecord(value)) return null;
   if (typeof value.docId !== "string") return null;
   if (typeof value.email !== "string") return null;
-  if (value.authMode !== "access" && value.authMode !== "none") return null;
+  if (value.authMode !== "access" && value.authMode !== "none" && value.authMode !== "public-read") return null;
   if (value.shareMode !== "private" && value.shareMode !== "link" && value.shareMode !== "emails") return null;
   if (typeof value.canManageSharing !== "boolean") return null;
+  if (typeof value.collaboration !== "boolean") return null;
   if (typeof value.contentPath !== "string") return null;
   if (typeof value.collabJsPath !== "string") return null;
   if (typeof value.viewerCapabilityToken !== "string") return null;
@@ -65,6 +67,7 @@ function parseCommentConfig(value: unknown): CommentConfig | null {
     authMode: value.authMode,
     shareMode: value.shareMode,
     canManageSharing: value.canManageSharing,
+    collaboration: value.collaboration,
     contentPath: value.contentPath,
     collabJsPath: value.collabJsPath,
     viewerCapabilityToken: value.viewerCapabilityToken,
@@ -90,8 +93,13 @@ function getRequiredElementById<T extends Element>(id: string, ctor: ElementCons
 const config = getCommentConfig();
 const DOC_ID = config.docId;
 const USER_EMAIL = config.email;
+// The identity the server stores on this connection's comments and reactions. Anonymous
+// viewers get a fresh one per connection, so it can differ from USER_EMAIL.
+let selfEmail = USER_EMAIL;
 const AUTH_MODE = config.authMode;
 const CAN_MANAGE_SHARING = config.canManageSharing;
+// False for anonymous viewers in public-read mode: no comments, reactions or presence.
+const COLLABORATION = config.collaboration;
 const CONTENT_PATH = config.contentPath;
 const COLLAB_JS_PATH = config.collabJsPath;
 let VIEWER_CAPABILITY_TOKEN = config.viewerCapabilityToken;
@@ -763,6 +771,7 @@ function openDocumentLink(rawHref: unknown) {
 
 function getShareDescription(): string {
   if (shareMessageOverride) return shareMessageOverride;
+  if (AUTH_MODE === "public-read") return "anyone with the link can view";
   if (AUTH_MODE !== "access") return "anyone with the link can view and comment";
   switch (shareMode) {
     case "link":
@@ -909,7 +918,9 @@ async function removeEmail(email: string): Promise<boolean> {
 
 // Init
 function init() {
-  if (!userName) {
+  if (!COLLABORATION) {
+    document.documentElement.classList.add("read-only");
+  } else if (!userName) {
     showNameModal();
   } else {
     connectWs();
@@ -1274,7 +1285,11 @@ function parseServerMessage(value: unknown): ServerMessage | null {
   switch (value.type) {
     case "users:list":
       if (!Array.isArray(value.users) || !value.users.every(isUserPresence)) return null;
-      return { type: "users:list", users: value.users };
+      return {
+        type: "users:list",
+        users: value.users,
+        self: typeof value.self === "string" ? value.self : undefined,
+      };
     case "comments:list":
       if (!Array.isArray(value.comments) || !value.comments.every(isComment)) return null;
       return { type: "comments:list", comments: value.comments };
@@ -1323,10 +1338,11 @@ function parseServerMessage(value: unknown): ServerMessage | null {
 function handleServerMessage(msg: ServerMessage) {
   switch (msg.type) {
     case "users:list":
+      if (msg.self) selfEmail = msg.self;
       users.clear();
       for (const u of msg.users) {
         users.set(u.email, u);
-        if (u.email === USER_EMAIL) userColor = u.color;
+        if (u.email === selfEmail) userColor = u.color;
       }
       renderPresence();
       break;
@@ -1445,6 +1461,7 @@ function handleIframeMessage(e: MessageEvent) {
 
   switch (msg.type) {
     case "selection:made": {
+      if (!COLLABORATION) break;
       const selection = parseSelectionPayload(msg);
       if (!selection) break;
       setPendingSelection(selection.text, selection.anchor, selection.pixelY, selection.rect);
@@ -1458,6 +1475,7 @@ function handleIframeMessage(e: MessageEvent) {
     }
 
     case "selection:geometry": {
+      if (!COLLABORATION) break;
       const selection = parseSelectionPayload(msg);
       if (!selection) break;
       setPendingSelection(selection.text, selection.anchor, selection.pixelY, selection.rect);
@@ -1974,7 +1992,7 @@ function createReactionCard(group: ReactionGroup) {
     const d = emojiData.get(r.emoji)!;
     d.count++;
     d.authors.push(r.author_name);
-    if (r.author_email === USER_EMAIL) {
+    if (r.author_email === selfEmail) {
       d.myReactionId = r.id;
     }
   }
@@ -2118,7 +2136,7 @@ function createCommentCard(comment: Comment) {
   });
   rightActions.appendChild(resolveBtn);
 
-  if (comment.author_email === USER_EMAIL) {
+  if (comment.author_email === selfEmail) {
     const deleteBtn = document.createElement("button");
     deleteBtn.className = "comment-action";
     deleteBtn.textContent = "delete";

@@ -56,9 +56,28 @@ export async function getAccessToken(workerUrl: string): Promise<string | null> 
   }
 }
 
+// A Cloudflare Access service token, for hosts where Access only accepts service
+// tokens (public-read mode). Access validates the pair and forwards a signed JWT.
+export function getServiceTokenHeaders(): Record<string, string> | null {
+  const clientId = process.env.SHAREHTML_ACCESS_CLIENT_ID?.trim();
+  const clientSecret = process.env.SHAREHTML_ACCESS_CLIENT_SECRET?.trim();
+  if (!clientId && !clientSecret) return null;
+  if (!clientId || !clientSecret) {
+    throw new Error(
+      "Set both SHAREHTML_ACCESS_CLIENT_ID and SHAREHTML_ACCESS_CLIENT_SECRET to use a service token",
+    );
+  }
+  return { "CF-Access-Client-Id": clientId, "CF-Access-Client-Secret": clientSecret };
+}
+
 export async function getAuthHeaders(
   workerUrl: string,
 ): Promise<{ headers: Record<string, string>; canLogin: boolean }> {
+  const serviceTokenHeaders = getServiceTokenHeaders();
+  if (serviceTokenHeaders) {
+    return { headers: serviceTokenHeaders, canLogin: false };
+  }
+
   const token = await getAccessToken(workerUrl);
   if (!token) {
     return {

@@ -34,8 +34,10 @@ function isExplicitHeaderAuthSource(source: AuthSource): boolean {
   return source === "cf-access-token" || source === "access-jwt-header";
 }
 
-function isCookieAuthSource(source: AuthSource): boolean {
-  return source === "cookie";
+// Cookie sessions and anonymous public-read viewers both come from a browser, where
+// untrusted document JS could send requests, so both must present a capability.
+function isBrowserAuthSource(source: AuthSource): boolean {
+  return source === "cookie" || source === "anonymous";
 }
 
 function isUnsafeMethod(method: string): boolean {
@@ -134,7 +136,7 @@ export async function requireBrowserCapability(
     return null;
   }
 
-  if (!isCookieAuthSource(authUser.source)) {
+  if (!isBrowserAuthSource(authUser.source)) {
     return createForbiddenResponse(c, responseType);
   }
 

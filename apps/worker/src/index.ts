@@ -1,14 +1,16 @@
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { AppBindings } from "./types.js";
-import { authMiddleware } from "./utils/auth.js";
+import { authMiddleware, isAnonymous, requireAuthenticated } from "./utils/auth.js";
 import { api } from "./routes/api.js";
 import { viewer } from "./routes/viewer.js";
 import { HomeView } from "./frontend/home.js";
+import { anonymousHome } from "./frontend/landing.js";
 import { createCapabilityToken } from "./utils/capability.js";
 import { getAssetUrls } from "./utils/assets.js";
 import { normalizeEmail } from "./utils/email.js";
 import { getRegistry } from "./utils/registry.js";
+import { getSiteName } from "./utils/site.js";
 
 export { DocumentDO } from "./durable-objects/document.js";
 export { RegistryDO } from "./durable-objects/registry.js";
@@ -34,11 +36,17 @@ app.onError((err, c) => {
 app.get("/health", (c) => c.json({ status: "ok" }));
 
 app.use("/*", authMiddleware);
+// The API is for owners and the CLI. Anonymous public-read viewers only reach /d/*.
+app.use("/api/*", requireAuthenticated);
 
 app.route("/api", api);
 app.route("/", viewer);
 
 app.get("/", async (c) => {
+  if (isAnonymous(c.get("authUser"))) {
+    return c.html(anonymousHome(getSiteName(c.env)));
+  }
+
   const email = normalizeEmail(c.get("authUser").email);
   const url = new URL(c.req.url);
   const query = (url.searchParams.get("q") || "").trim();
@@ -73,6 +81,7 @@ app.get("/", async (c) => {
       totalCount: documentsPage.totalCount,
       requiresLogin: c.env.AUTH_MODE === "access",
       homeCapabilityToken,
+      siteName: getSiteName(c.env),
     }),
   );
 });

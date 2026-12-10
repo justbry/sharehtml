@@ -81,6 +81,27 @@ openssl rand -hex 32
 npx wrangler secret put VIEWER_CAPABILITY_SECRET --env production
 ```
 
+### Self-hosting with Alchemy and a public-read link
+
+`infra/` holds an [Alchemy](https://alchemy.run) stack and the root `justfile` drives it. It hosts sharehtml at `share.trifold.app` in `AUTH_MODE=public-read`: anyone can read a document by its link with no login, and only the publish API is protected. Change `HOSTNAME` in `infra/alchemy.run.ts` to host it elsewhere.
+
+- Cloudflare Access covers only `/api/*`, with a `non_identity` policy that admits one service token. The worker also verifies the Access JWT on every API request, so anonymous calls get 401 even if they reach it without passing Access.
+- `/d/:id` and the viewer shell need no login. The sandboxed iframe and the viewer capability tokens work as before for anonymous viewers.
+- The home page lists nothing for anonymous visitors.
+- Comments, reactions and presence are off for anonymous viewers. Set `ANONYMOUS_COMMENTS` to `"true"` in the stack to turn them on; anonymous writes are then rate-limited per connection and per document.
+
+```bash
+just setup      # install the worker workspace and infra/
+just env        # write infra/.env (gitignored) with a generated VIEWER_CAPABILITY_SECRET
+                # then set ACCESS_TEAM and ACCESS_SERVICE_TOKEN_ID in infra/.env
+just check      # typecheck the worker and the stack
+just test       # worker tests
+just plan       # build, then a dry run of what deploy would change
+just deploy     # create the R2 bucket, the /api Access application and the Worker
+```
+
+Create the publisher service token in the Zero Trust dashboard (Access > Service auth > Service Tokens). Put its UUID in `ACCESS_SERVICE_TOKEN_ID`. Give the client id and secret to the CLI as `SHAREHTML_ACCESS_CLIENT_ID` and `SHAREHTML_ACCESS_CLIENT_SECRET`; `just publish <file>` reads them from `sec`. Alchemy state (`infra/.alchemy/`), `infra/node_modules/` and `infra/.env` are gitignored.
+
 ### Local development
 
 ```bash
@@ -143,15 +164,18 @@ Production auth vars live in `wrangler.jsonc` under `env.production.vars`, set b
 
 | Variable | Required | Description |
 |----------|----------|-------------|
-| `AUTH_MODE` | Yes | `"none"` disables auth, `"access"` enables Cloudflare Access JWT verification |
-| `ACCESS_AUD` | When `AUTH_MODE=access` | Cloudflare Access Application Audience tag |
-| `ACCESS_TEAM` | When `AUTH_MODE=access` | Cloudflare Access team name |
+| `AUTH_MODE` | Yes | `"none"` disables auth, `"access"` enables Cloudflare Access JWT verification, `"public-read"` serves documents to anyone with the link and requires an Access JWT only for `/api/*` |
+| `ACCESS_AUD` | When `AUTH_MODE` is `access` or `public-read` | Cloudflare Access Application Audience tag |
+| `ACCESS_TEAM` | When `AUTH_MODE` is `access` or `public-read` | Cloudflare Access team name |
+| `PUBLISHER_EMAIL` | No | `public-read` only: owner identity for documents published with a service token. Shown to viewers. Defaults to `publisher@service-token.invalid` |
+| `SITE_NAME` | No | Name shown in the page header and title. Defaults to `sharehtml` |
+| `ANONYMOUS_COMMENTS` | No | `public-read` only: `"true"` lets anonymous viewers comment and react |
 
 Production secrets:
 
 | Secret | Required | Description |
 |--------|----------|-------------|
-| `VIEWER_CAPABILITY_SECRET` | When `AUTH_MODE=access` | Wrangler secret used to sign short-lived browser capability tokens. These tokens let the trusted parent viewer shell call privileged browser endpoints without giving the same authority to untrusted uploaded JS running inside the sandboxed iframe. |
+| `VIEWER_CAPABILITY_SECRET` | When `AUTH_MODE` is `access` or `public-read` | Wrangler secret used to sign short-lived browser capability tokens. These tokens let the trusted parent viewer shell call privileged browser endpoints without giving the same authority to untrusted uploaded JS running inside the sandboxed iframe. |
 
 ## Project Structure
 

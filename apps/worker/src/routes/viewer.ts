@@ -7,11 +7,19 @@ import { loadDocWithAccessCheck } from "../utils/document-access.js";
 import { createAttachmentHeaders } from "../utils/download.js";
 import { emailsMatch, normalizeEmail } from "../utils/email.js";
 import { requireViewerBrowserCapability } from "../utils/request-security.js";
+import { isAnonymous, type AuthUser } from "../utils/auth.js";
+import { nanoid } from "../utils/ids.js";
+import { getSiteName } from "../utils/site.js";
 import { getRenderedObject } from "../utils/document-storage.js";
 
 const CAPABILITY_TTL_SECONDS = 600;
 
 const viewer = new Hono<AppBindings>();
+
+// Anonymous viewers get comments, reactions and presence only when ANONYMOUS_COMMENTS is "true".
+function canCollaborate(env: Env, user: AuthUser): boolean {
+  return !isAnonymous(user) || env.ANONYMOUS_COMMENTS === "true";
+}
 
 // Viewer shell
 viewer.get("/d/:id", async (c) => {
@@ -30,8 +38,11 @@ viewer.get("/d/:id", async (c) => {
     ttlSeconds: CAPABILITY_TTL_SECONDS,
   });
 
-  // Record view (don't block response, but ensure it completes)
-  c.executionCtx.waitUntil(registry.recordView(email, id).catch(() => {}));
+  // Record view (don't block response, but ensure it completes). Anonymous views
+  // share one identity, so recording them would only grow the registry.
+  if (!isAnonymous(c.get("authUser"))) {
+    c.executionCtx.waitUntil(registry.recordView(email, id).catch(() => {}));
+  }
 
   return c.html(
     ShellView({
@@ -42,8 +53,10 @@ viewer.get("/d/:id", async (c) => {
       authMode: c.env.AUTH_MODE,
       shareMode: shareModeFromInt(doc.is_shared),
       canManageSharing: c.env.AUTH_MODE === "access" && emailsMatch(doc.owner_email, email),
+      collaboration: canCollaborate(c.env, c.get("authUser")),
       assets,
       viewerCapabilityToken,
+      siteName: getSiteName(c.env),
     }),
   );
 });
@@ -108,11 +121,22 @@ viewer.get("/d/:id/ws", async (c) => {
   });
   if (protectedResponse) return protectedResponse;
 
+  const authUser = c.get("authUser");
+  if (!canCollaborate(c.env, authUser)) return c.text("Forbidden", 403);
+
   const result = await loadDocWithAccessCheck(c.env, id, email);
   if (!result) return c.text("Not found", 404);
 
   const headers = new Headers(c.req.raw.headers);
-  headers.set("X-Verified-Email", email);
+  headers.delete("X-Anonymous");
+  if (isAnonymous(authUser)) {
+    // Each anonymous connection gets its own identity so viewers cannot edit or
+    // delete each other's comments, and the DO rate-limits its writes.
+    headers.set("X-Verified-Email", `anon-${nanoid()}@anonymous.invalid`);
+    headers.set("X-Anonymous", "1");
+  } else {
+    headers.set("X-Verified-Email", email);
+  }
 
   const docId = c.env.DOCUMENT_DO.idFromName(id);
   const docDo = c.env.DOCUMENT_DO.get(docId);

@@ -1,3 +1,18 @@
+/* Trifold branding, shared with the landing page (frontend/landing.tsx) and trifold.app. */
+@font-face {
+  font-family: Inter;
+  src: url(/fonts/inter-variable.woff2) format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Schibsted Grotesk";
+  src: url(/fonts/schibstedgrotesk-600.woff2) format("woff2");
+  font-weight: 600;
+  font-display: swap;
+}
+
 * {
   margin: 0;
   padding: 0;
@@ -5,41 +20,57 @@
 }
 
 :root {
-  --color-bg: #ffffff;
+  --color-bg: #fbfaf7;
   --color-surface: #ffffff;
   --color-surface-elevated: #ffffff;
-  --color-surface-muted: #f5f5f5;
-  --color-surface-muted-hover: #ebebeb;
-  --color-text: #000000;
-  --color-text-muted: #737373;
-  --color-text-faint: #a3a3a3;
-  --color-border: #d4d4d4;
-  --color-border-strong: #000000;
+  --color-surface-muted: #f0f1ec;
+  --color-surface-muted-hover: #e6e3dc;
+  --color-text: #1f2a2a;
+  --color-text-muted: #5b6663;
+  --color-text-faint: #8f9994;
+  --color-border: #e6e3dc;
+  --color-border-strong: #1f2a2a;
   --color-overlay: rgba(0, 0, 0, 0.2);
   --color-shadow-soft: rgba(0, 0, 0, 0.04);
   --color-shadow-medium: rgba(0, 0, 0, 0.06);
   --color-shadow-strong: rgba(0, 0, 0, 0.08);
-  --color-accent: #000000;
+  --color-accent: #0f766e;
   --color-accent-contrast: #ffffff;
+  --font-ui: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Schibsted Grotesk", Inter, sans-serif;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --color-bg: #111111;
-    --color-surface: #171717;
-    --color-surface-elevated: #1d1d1d;
-    --color-surface-muted: #242424;
-    --color-surface-muted-hover: #2b2b2b;
-    --color-text: #f5f5f5;
-    --color-text-muted: #b3b3b3;
-    --color-text-faint: #8c8c8c;
-    --color-border: #383838;
-    --color-border-strong: #cfcfcf;
+    --color-bg: #111817;
+    --color-surface: #18211f;
+    --color-surface-elevated: #1d2725;
+    --color-surface-muted: #202b28;
+    --color-surface-muted-hover: #26302e;
+    --color-text: #eef2f0;
+    --color-text-muted: #9aa6a2;
+    --color-text-faint: #7d8985;
+    --color-border: #26302e;
+    --color-border-strong: #c3c8c0;
     --color-overlay: rgba(0, 0, 0, 0.45);
     --color-shadow-soft: rgba(0, 0, 0, 0.28);
     --color-shadow-medium: rgba(0, 0, 0, 0.36);
     --color-shadow-strong: rgba(0, 0, 0, 0.48);
-    --color-accent: #f5f5f5;
-    --color-accent-contrast: #111111;
+    --color-accent: #2dd4bf;
+    --color-accent-contrast: #06201d;
   }
+}
+
+.topbar .topbar-home {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.topbar-home img {
+  flex: none;
 }

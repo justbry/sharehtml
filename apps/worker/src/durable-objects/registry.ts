@@ -2,7 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import type { DocumentRow, RecentViewRow, UserRow } from "../types.js";
 import { normalizeEmail } from "../utils/email.js";
 
-const USER_COLORS = [
+export const USER_COLORS = [
   "#e11d48",
   "#db2777",
   "#c026d3",
