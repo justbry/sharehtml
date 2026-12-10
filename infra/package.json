@@ -1,0 +1,21 @@
+{
+  "name": "@sharehtml/infra",
+  "private": true,
+  "type": "module",
+  "version": "0.0.0",
+  "description": "Alchemy stack that hosts sharehtml at share.trifold.app",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@alchemy.run/cloudflare": "2.0.0-beta.88",
+    "@effect/platform-node": "4.2.0",
+    "alchemy": "2.0.0-beta.88",
+    "effect": "4.2.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20260814.1",
+    "@types/node": "26.2.0",
+    "typescript": "5.9.3"
+  }
+}
