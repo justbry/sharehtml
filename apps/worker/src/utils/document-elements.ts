@@ -72,9 +72,14 @@ export async function collectAnnotatableElementsFromHtml(
       }
 
       stack.push({ selector, childIndex: 0 });
-      element.onEndTag(() => {
+      try {
+        element.onEndTag(() => {
+          stack.pop();
+        });
+      } catch {
+        // Self-closing tags like SVG's <path/> have no end tag.
         stack.pop();
-      });
+      }
     },
   };
 
