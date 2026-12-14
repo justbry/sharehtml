@@ -102,6 +102,8 @@ just deploy     # create the R2 bucket, the /api Access application and the Work
 
 Create the publisher service token in the Zero Trust dashboard (Access > Service auth > Service Tokens). Put its UUID in `ACCESS_SERVICE_TOKEN_ID`. Give the client id and secret to the CLI as `SHAREHTML_ACCESS_CLIENT_ID` and `SHAREHTML_ACCESS_CLIENT_SECRET`; `just publish <file>` reads them from `sec`. Alchemy state (`infra/.alchemy/`), `infra/node_modules/` and `infra/.env` are gitignored.
 
+Which commit is live: `curl https://share.trifold.app/__version` returns `{sha, branch, stage, versionId, deployedAt}` (no auth, no cache). The stack sets the sha (with `-dirty` for uncommitted changes), branch and stage on each deploy; the version id and deploy time come from Cloudflare.
+
 ### Local development
 
 ```bash

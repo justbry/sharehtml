@@ -13,10 +13,25 @@ import * as Alchemy from "alchemy";
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
+import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 
 const dist = resolve(import.meta.dirname, "../apps/worker/dist");
 const HOSTNAME = "share.trifold.app";
+
+const git = (...args: string[]) =>
+  execFileSync("git", args, { cwd: import.meta.dirname, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+
+// The commit this checkout deploys, "-dirty" when tracked files differ from HEAD, and its branch.
+const gitInfo = () => {
+  try {
+    const sha = git("rev-parse", "HEAD");
+    const dirty = git("status", "--porcelain", "--untracked-files=no") !== "";
+    return { sha: dirty ? `${sha}-dirty` : sha, branch: process.env.GITHUB_REF_NAME || git("rev-parse", "--abbrev-ref", "HEAD") };
+  } catch {
+    return { sha: "unknown", branch: "unknown" };
+  }
+};
 
 export default Alchemy.Stack(
   "Sharehtml",
@@ -31,6 +46,8 @@ export default Alchemy.Stack(
     // Alchemy state: it goes straight from the dashboard into sec. Not a secret itself.
     const serviceTokenId = yield* Config.String("ACCESS_SERVICE_TOKEN_ID");
     const viewerSecret = yield* Config.Redacted("VIEWER_CAPABILITY_SECRET");
+    const stage = yield* Alchemy.Stage;
+    const build = gitInfo();
 
     const documents = yield* Cloudflare.R2.Bucket("Documents", { name: "sharehtml-documents" });
 
@@ -56,7 +73,7 @@ export default Alchemy.Stack(
       workersDev: false,
       assets: {
         directory: resolve(dist, "client"),
-        runWorkerFirst: ["/d/*", "/api/*", "/health", "/"],
+        runWorkerFirst: ["/d/*", "/api/*", "/health", "/__version", "/"],
         notFoundHandling: "none",
       },
       observability: { enabled: true },
@@ -72,6 +89,11 @@ export default Alchemy.Stack(
         ACCESS_AUD: access.aud,
         ACCESS_TEAM: accessTeam,
         VIEWER_CAPABILITY_SECRET: viewerSecret,
+        // Read by GET /__version (apps/worker/src/utils/version.ts). Version id and deploy time come from Cloudflare.
+        GIT_SHA: build.sha,
+        GIT_BRANCH: build.branch,
+        STAGE: stage,
+        CF_VERSION_METADATA: Cloudflare.Workers.VersionMetadata(),
       },
     });
 

@@ -11,6 +11,7 @@ import { getAssetUrls } from "./utils/assets.js";
 import { normalizeEmail } from "./utils/email.js";
 import { getRegistry } from "./utils/registry.js";
 import { getSiteName } from "./utils/site.js";
+import { VERSION_PATH, type VersionEnv, versionResponse } from "./utils/version.js";
 
 export { DocumentDO } from "./durable-objects/document.js";
 export { RegistryDO } from "./durable-objects/registry.js";
@@ -34,6 +35,8 @@ app.onError((err, c) => {
 });
 
 app.get("/health", (c) => c.json({ status: "ok" }));
+// Before auth: which commit is live (utils/version.ts).
+app.all(VERSION_PATH, (c) => versionResponse(c.req.raw, c.env as VersionEnv));
 
 app.use("/*", authMiddleware);
 // The API is for owners and the CLI. Anonymous public-read viewers only reach /d/*.
