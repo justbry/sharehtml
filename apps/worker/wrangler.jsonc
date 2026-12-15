@@ -11,7 +11,7 @@
   "assets": {
     "not_found_handling": "none",
     "binding": "ASSETS",
-    "run_worker_first": ["/d/*", "/api/*", "/health", "/"],
+    "run_worker_first": ["/d/*", "/api/*", "/health", "/__version", "/"],
   },
   "r2_buckets": [
     {
@@ -73,7 +73,7 @@
       "assets": {
         "not_found_handling": "none",
         "binding": "ASSETS",
-        "run_worker_first": ["/d/*", "/api/*", "/health", "/"],
+        "run_worker_first": ["/d/*", "/api/*", "/health", "/__version", "/"],
       },
       "r2_buckets": [
         {
